@@ -193,7 +193,7 @@ class Sailthru_Horizon {
 
 					if ( ! is_404() && ! is_preview() && apply_filters( 'sailthru_add_spm_js', true ) ) {
 						wp_enqueue_script( 'personalize_js', '//ak.sail-horizon.com/spm/spm.v1.min.js' );
-						wp_register_script( 'tag', plugin_dir_url( __DIR__ ) . 'js/tag.js', array('jquery') );
+						wp_register_script( 'tag', plugin_dir_url( __DIR__ ) . 'js/tag.js' );
 						wp_localize_script( 'tag', 'tag', $params );
 						wp_enqueue_script( 'tag' , '', [], false, $this->js_in_footer());
 						add_filter( 'script_loader_tag', array( $this, 'spm_async' ), 10, 3 );
