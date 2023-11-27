@@ -4,7 +4,7 @@ window.addEventListener("load", function() {
     
     console.info("Sailthru onsite JS is loaded. Initializing Sailthru...");
     if (tag.isCustom) {
-        jQuery(function($) {
+		document.addEventListener("DOMContentLoaded", function() {
             Sailthru.init({
                 customerId: tag.options.customerId,
                 isCustom: true,
