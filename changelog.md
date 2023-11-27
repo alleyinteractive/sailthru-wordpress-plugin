@@ -1,8 +1,5 @@
 # Changelog
 
-## v4.3.2 (2023-11-27)
-Replaced a JQuery function with vanilla JS in the front end initialization script.
-
 ## v4.3.1 (2023-07-07)
 Added fix for ad-blocker
 
