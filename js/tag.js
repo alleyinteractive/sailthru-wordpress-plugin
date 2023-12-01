@@ -15,7 +15,7 @@ window.addEventListener("load", function() {
     }
 
     if (tag.isCustom) {
-        if (ducment.readyState === 'loading') {
+        if (docment.readyState === 'loading') {
             document.addEventListener("DOMContentLoaded", customHandler);
         } else {
             customHandler();
