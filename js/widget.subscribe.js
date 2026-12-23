@@ -22,15 +22,14 @@
 		$(".sailthru-add-subscriber-form").submit(async function(e){
 
 			e.preventDefault();
-			var recaptcha = $("#sailthruToken");
-			var siteKey = $("#siteKey").val();
-			if (!recaptcha.val() && siteKey) {
+			var form = $(this);
+			var siteKey = form.find('[name="site_key"]').val();
+			if (siteKey) {
 				var token = await grecaptcha.execute(siteKey, {action: 'homepage'});
-				recaptcha.val(token);
+				form.find('[name="captcha_token"]').val(token);
 			}
 
-			var user_input = $(this).serialize();
-			var form = $(this);
+			var user_input = form.serialize();
 			$.ajax({
 				url: sailthru_vars.ajaxurl,
 				type: 'post',

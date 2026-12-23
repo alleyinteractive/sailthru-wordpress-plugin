@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+Hardened validation of signup form submissions. Purge any full-page cache after updating so that cached pages pick up the new form
+
 ## v4.3.1 (2023-07-07)
 Added fix for ad-blocker
 

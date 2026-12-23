@@ -26,6 +26,21 @@
 	$sailthru     = get_option( 'sailthru_setup_options' );
 	// nonce
 	$nonce = wp_create_nonce( 'add_subscriber_nonce' );
+
+	// The browser submits these values with HTML entities decoded, so sign them in that form.
+	$signature = sailthru_subscribe_form_signature(
+		array_map(
+			function ( $value ) {
+				return html_entity_decode( esc_attr( $value ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			},
+			array(
+				'sailthru_email_list' => $sailthru_list,
+				'source'              => $source,
+				'lo_event_name'       => $lo_event_name,
+				'reset_optout_status' => $reset_optout_status,
+			)
+		)
+	);
 ?>
 	<div class="sailthru-signup-widget">
 		<span class="sailthru-signup-widget-close"><a href="#sailthru-signup-widget">Close</a></span>
@@ -359,6 +374,7 @@
 					}
 				?>
 				<input type="hidden" name="sailthru_nonce" value="<?php echo esc_attr( $nonce) ; ?>" />
+				<input type="hidden" name="sailthru_signature" value="<?php echo esc_attr( $signature ); ?>" />
 				<input type="hidden" name="sailthru_email_list" value="<?php echo esc_attr( $sailthru_list ); ?>" />
 				<input type="hidden" name="action" value="add_subscriber" />
 				<input type="hidden" name="source" value="<?php echo esc_attr( $source ); ?>" />

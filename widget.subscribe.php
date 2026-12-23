@@ -28,6 +28,20 @@ function sailthru_field_id( $id ) {
 	}
 	return '';
 }
+
+/**
+ * Signs the settings a signup form carries in hidden fields, so the values submitted
+ * with the form can be checked against the ones the site rendered.
+ */
+function sailthru_subscribe_form_signature( array $settings ): string {
+	$signed = [];
+	foreach ( [ 'sailthru_email_list', 'source', 'lo_event_name', 'reset_optout_status' ] as $name ) {
+		$signed[ $name ] = sanitize_text_field( $settings[ $name ] ?? '' );
+	}
+
+	return wp_hash( 'sailthru_subscribe_form|' . wp_json_encode( $signed ) );
+}
+
 if ( ! defined( 'SAILTHRU_PLUGIN_PATH' ) ) {
 	define( 'SAILTHRU_PLUGIN_PATH', plugin_dir_path( __FILE__ ) );
 }
@@ -279,7 +293,7 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 	 */
 	public function register_widget_scripts() {
 
-		wp_enqueue_script( 'sailthru-subscribe-script', SAILTHRU_PLUGIN_URL . 'js/widget.subscribe.js', array( 'jquery' ) );
+		wp_enqueue_script( 'sailthru-subscribe-script', SAILTHRU_PLUGIN_URL . 'js/widget.subscribe.js', array( 'jquery' ), SAILTHRU_PLUGIN_VERSION );
 
 	} // end register_widget_scripts
 
@@ -305,6 +319,17 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 			$this->return_response( $result );
 		}
 
+		$settings = $this->get_signed_settings();
+
+		if ( null === $settings ) {
+			$this->return_response(
+				array(
+					'success' => false,
+					'message' => 'This form could not be validated, please refresh the page and try again. ',
+				)
+			);
+		}
+
 		$email = ! empty( $_POST['email'] ) ? sanitize_email( $_POST['email'] ) : false;
 
 		// check if email is valid, if not bail.
@@ -326,8 +351,8 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 			$options = [];
 
 			// set the source
-			if ( isset( $_POST['source'] ) && ! empty( $_POST['source'] ) ) {
-				$source = sanitize_text_field( $_POST['source'] );
+			if ( ! empty( $settings['source'] ) ) {
+				$source = $settings['source'];
 			} else {
 				$source = get_bloginfo( 'url' );
 			}
@@ -385,17 +410,23 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 				}
 			}
 
-			if (isset( $_POST['captcha_token'] )){
-				$recaptcha_token = sanitize_text_field( $_POST['captcha_token'] );
-			}
+			$recaptcha_token = isset( $_POST['captcha_token'] ) ? sanitize_text_field( wp_unslash( $_POST['captcha_token'] ) ) : '';
 
-			if ( ! empty( $sailthru['google_recaptcha_site_key'] ) && ! empty( $sailthru['google_recaptcha_secret'] ) && ! empty( $recaptcha_token ) ) {
+			if ( ! empty( $sailthru['google_recaptcha_site_key'] ) && ! empty( $sailthru['google_recaptcha_secret'] ) ) {
 				write_log( "reCaptcha enabled, verifying" );
 				try {
-					$response = wp_remote_get( 'https://www.google.com/recaptcha/api/siteverify?secret=' . $sailthru['google_recaptcha_secret'] . '&response=' . $recaptcha_token );
+					$response = wp_remote_post(
+						'https://www.google.com/recaptcha/api/siteverify',
+						array(
+							'body' => array(
+								'secret'   => $sailthru['google_recaptcha_secret'],
+								'response' => $recaptcha_token,
+							),
+						)
+					);
 					$body     = wp_remote_retrieve_body( $response );
 					$data     = json_decode( $body, true );
-					if ( false == $data['success'] ) {
+					if ( empty( $data['success'] ) ) {
 						// failed, send an error message here, but keep it vague
 						$this->return_response(
 							array(
@@ -410,7 +441,7 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 			}
 
 			$double_opt_in = !empty( $customfields['sailthru_double_opt_in'] );
-			$subscribe_to_lists = $this->extract_subscribe_to_list();
+			$subscribe_to_lists = $this->extract_subscribe_to_list( $settings['sailthru_email_list'] );
 
 			$profile_data = [
 				'id'    => $email,
@@ -419,8 +450,7 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 				'lists' => $double_opt_in ? '' : $subscribe_to_lists,
 			];
 
-			$should_update_optout = isset( $_POST['reset_optout_status'] ) && ! empty( $_POST['reset_optout_status'] ) ? 'none': '';
-			if ($should_update_optout) {
+			if ( ! empty( $settings['reset_optout_status'] ) ) {
 				$profile_data['optout_email'] = 'none';
 			}
 
@@ -434,13 +464,9 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 			}
 
 			// Handle the Event If it's been set to fire.
-			if ( isset( $_POST['lo_event_name'] ) && ! empty( $_POST['lo_event_name'] ) ) {
-				$event = sanitize_text_field( $_POST['lo_event_name'] );
-			} else {
-				$event = false;
-			}
+			$event = $settings['lo_event_name'];
 
-			if ( $event ) {
+			if ( ! empty( $event ) ) {
 
 				$event_data = [
 					'id'    => $email,
@@ -482,11 +508,21 @@ class Sailthru_Subscribe_Widget extends WP_Widget {
 
 	}
 
-	private function extract_subscribe_to_list(): array {
-		if ( isset($_POST['sailthru_email_list']) ) {
-			$sailthru_email_list = sanitize_text_field( $_POST['sailthru_email_list'] );
+	/**
+	 * Returns the submitted form settings, or null if they don't match the form's signature.
+	 */
+	private function get_signed_settings(): ?array {
+		$settings = [];
+		foreach ( [ 'sailthru_email_list', 'source', 'lo_event_name', 'reset_optout_status' ] as $name ) {
+			$settings[ $name ] = isset( $_POST[ $name ] ) ? sanitize_text_field( wp_unslash( $_POST[ $name ] ) ) : '';
 		}
 
+		$signature = isset( $_POST['sailthru_signature'] ) ? sanitize_text_field( wp_unslash( $_POST['sailthru_signature'] ) ) : '';
+
+		return hash_equals( sailthru_subscribe_form_signature( $settings ), $signature ) ? $settings : null;
+	}
+
+	private function extract_subscribe_to_list( string $sailthru_email_list ): array {
 		if ( empty($sailthru_email_list) ) {
 			return array('Sailthru Subscribe Widget' => 1); // subscriber is an orphan
 		}
